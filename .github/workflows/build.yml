@@ -1,0 +1,136 @@
+name: Build
+
+on:
+  push:
+    branches:
+      - main
+  pull_request:
+    branches:
+      - main
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    name: Test
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          components: clippy, rustfmt
+      - uses: Swatinem/rust-cache@v2
+      - name: Format
+        run: cargo fmt --all -- --check
+      - name: Clippy
+        run: cargo clippy --workspace --all-targets -- -D warnings
+      - name: Test
+        run: cargo test --workspace
+
+  docker-build-pr:
+    name: Build Docker PR (${{ matrix.platform_suffix }})
+    runs-on: ${{ matrix.runner }}
+    if: github.event_name == 'pull_request'
+    strategy:
+      matrix:
+        include:
+          - runner: ubuntu-latest
+            platform: linux/amd64
+            platform_suffix: x64
+          - runner: ubuntu-24.04-arm
+            platform: linux/arm64
+            platform_suffix: arm64
+    steps:
+      - uses: actions/checkout@v4
+      - uses: docker/setup-buildx-action@v3
+      - name: Build http image (no push)
+        uses: docker/build-push-action@v6
+        with:
+          context: .
+          file: ./http/Dockerfile
+          platforms: ${{ matrix.platform }}
+          push: false
+      - name: Build ws image (no push)
+        uses: docker/build-push-action@v6
+        with:
+          context: .
+          file: ./ws/Dockerfile
+          platforms: ${{ matrix.platform }}
+          push: false
+
+  docker-build:
+    name: Build Docker (${{ matrix.platform_suffix }})
+    runs-on: ${{ matrix.runner }}
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    permissions:
+      contents: read
+      packages: write
+    strategy:
+      matrix:
+        include:
+          - runner: ubuntu-latest
+            platform: linux/amd64
+            platform_suffix: x64
+          - runner: ubuntu-24.04-arm
+            platform: linux/arm64
+            platform_suffix: arm64
+    steps:
+      - uses: actions/checkout@v4
+      - uses: docker/setup-buildx-action@v3
+      - name: Prepare lowercase owner
+        run: |
+          echo "OWNER_LOWER=${GITHUB_REPOSITORY_OWNER,,}" >> $GITHUB_ENV
+          echo "SHORT_SHA=${GITHUB_SHA::7}" >> $GITHUB_ENV
+      - uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Build & push http image
+        uses: docker/build-push-action@v6
+        with:
+          context: .
+          file: ./http/Dockerfile
+          platforms: ${{ matrix.platform }}
+          push: true
+          tags: |
+            ghcr.io/${{ env.OWNER_LOWER }}/discord-proxy-http:${{ env.SHORT_SHA }}-${{ matrix.platform_suffix }}
+
+      - name: Build & push ws image
+        uses: docker/build-push-action@v6
+        with:
+          context: .
+          file: ./ws/Dockerfile
+          platforms: ${{ matrix.platform }}
+          push: true
+          tags: |
+            ghcr.io/${{ env.OWNER_LOWER }}/discord-proxy-ws:${{ env.SHORT_SHA }}-${{ matrix.platform_suffix }}
+
+  merge-docker-manifest:
+    name: Deploy Docker
+    runs-on: ubuntu-latest
+    needs: docker-build
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    permissions:
+      contents: read
+      packages: write
+    steps:
+      - uses: docker/setup-buildx-action@v3
+      - uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+      - name: Create and Push Multi-arch Manifest
+        run: |
+          SHORT_SHA="${GITHUB_SHA::7}"
+          OWNER_LOWER="${GITHUB_REPOSITORY_OWNER,,}"
+          for crate in http ws; do
+            docker buildx imagetools create \
+              -t ghcr.io/$OWNER_LOWER/discord-proxy-$crate:$SHORT_SHA \
+              -t ghcr.io/$OWNER_LOWER/discord-proxy-$crate:latest \
+              ghcr.io/$OWNER_LOWER/discord-proxy-$crate:$SHORT_SHA-x64 \
+              ghcr.io/$OWNER_LOWER/discord-proxy-$crate:$SHORT_SHA-arm64
+          done

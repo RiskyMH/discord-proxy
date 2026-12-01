@@ -1,0 +1,70 @@
+# Runs the two proxies (their existing Dockerfiles) + the Bun worker.
+#
+#   cd example
+#   echo "DISCORD_TOKEN=your_token_here" > bun/.env
+#   docker compose up --build
+#
+# The containers share the `sockets` volume: both proxies bind their Unix
+# sockets there and the worker dials them with `fetch({ unix })` and
+# `Bun.connect({ unix })`. Only the metrics listeners are published on the host.
+
+name: discord-proxy-example
+
+services:
+  http-proxy:
+    image: ghcr.io/riskymh/discord-proxy-http:latest
+    build:
+      context: ..
+      dockerfile: http/Dockerfile
+    ports:
+      - 8002:8002
+    environment:
+      HTTP_SOCKET: /run/discord/http.sock
+      HTTP_METRICS_PORT: 8002
+      HTTP_REQUEST_TIMEOUT_MS: 60000 # 60sec
+    volumes:
+      - sockets:/run/discord
+    restart: unless-stopped
+
+  ws-proxy:
+    image: ghcr.io/riskymh/discord-proxy-ws:latest
+    build:
+      context: ..
+      dockerfile: ws/Dockerfile
+    ports:
+      - 8001:8001
+    environment:
+      WS_SOCKET: /run/discord/ws.sock
+      WS_METRICS_PORT: 8001
+      # Sessions + pending events survive container restarts.
+      RESTORE_CACHE_DIR: /var/lib/discord-proxy
+      # TOKIO_WORKER_THREADS: 2
+      # WS_MAX_QUEUE_BYTES: 100000000 # 1gb
+    volumes:
+      - sockets:/run/discord
+      - state:/var/lib/discord-proxy
+    restart: unless-stopped
+    # Give the proxy time to save bot state before Docker sends SIGKILL.
+    stop_grace_period: 15s
+
+  bot:
+    image: oven/bun:1
+    working_dir: /app
+    command: bun run src/index.ts
+    env_file:
+      - path: ./bun/.env
+        required: false
+    environment:
+      HTTP_SOCKET: /run/discord/http.sock
+      WS_SOCKET: /run/discord/ws.sock
+    volumes:
+      - ./bun:/app
+      - sockets:/run/discord
+    depends_on:
+      - http-proxy
+      - ws-proxy
+    restart: unless-stopped
+
+volumes:
+  sockets:
+  state:

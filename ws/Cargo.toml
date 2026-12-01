@@ -1,0 +1,35 @@
+[package]
+name = "discord-proxy-ws"
+version = "0.1.0"
+edition = "2024"
+rust-version = "1.100"
+
+[dependencies]
+anyhow = "1"
+arc-swap = "1"
+dashmap = { version = "6", features = ["inline"] }
+mimalloc = { version = "0.1.52", optional = true }
+minreq = { version = "3", default-features = false, features = ["https-rustls"] }
+parking_lot = "0.12"
+rustc-hash = "2"
+rustls = { version = "0.23", default-features = false, features = ["aws_lc_rs", "std", "tls12", "prefer-post-quantum"] }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+sonic-rs = "0.5"
+tokio = { version = "1", features = ["macros", "rt", "signal", "sync", "net", "io-util", "time"] }
+tokio-stream = { version = "0.1", default-features = false }
+tokio-util = { version = "0.7", features = ["rt"] }
+tracing = "0.1"
+tracing-subscriber = "0.3"
+twilight-gateway = { version = "0.18", default-features = false, features = ["rustls-webpki-roots"] }
+twilight-model = "0.18"
+
+[features]
+default = ["metrics", "multi-thread"]
+metrics = []
+# zstd decreases network bandwdith, but has significant CPU cost
+zstd = ["twilight-gateway/zstd"]
+# more cores, but more mem usage
+multi-thread = ["tokio/rt-multi-thread"]
+# higher memory usage, but can be better cpu & fragmentation
+mimalloc = ["dep:mimalloc"]

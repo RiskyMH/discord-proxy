@@ -1,0 +1,15 @@
+{
+  "name": "discord-proxy-example",
+  "private": true,
+  "version": "0.1.0",
+  "type": "module",
+  "scripts": {
+    "start": "bun run src/index.ts"
+  },
+  "devDependencies": {
+    "@types/bun": "^1.4.4"
+  },
+  "dependencies": {
+    "discord-api-types": "^0.38.62"
+  }
+}
