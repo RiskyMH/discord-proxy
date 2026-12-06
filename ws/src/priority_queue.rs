@@ -68,28 +68,7 @@ pub fn init_queue_limit() {
 struct Queues {
     queues: [VecDeque<String>; 3],
     bytes: usize,
-    /// High-water mark since the last trim: glibc retains freed mid-size
-    /// payloads in arena free lists instead of returning them to the OS.
-    peak_bytes: usize,
 }
-
-/// A backlog larger than this is worth an explicit allocator trim when it drains.
-const TRIM_THRESHOLD: usize = 64 * 1024 * 1024;
-
-#[cfg(all(target_os = "linux", not(feature = "mimalloc")))]
-fn trim_allocator() {
-    unsafe extern "C" {
-        fn malloc_trim(pad: usize) -> i32;
-    }
-    // Ignore spawn failures: under process limits a panic here aborts the proxy.
-    let _ = std::thread::Builder::new()
-        .name("malloc-trim".into())
-        .spawn(|| {
-            unsafe { malloc_trim(1024 * 1024) };
-        });
-}
-#[cfg(not(all(target_os = "linux", not(feature = "mimalloc"))))]
-fn trim_allocator() {}
 
 pub struct PriorityQueue {
     inner: Mutex<Queues>,
@@ -128,7 +107,6 @@ impl PriorityQueue {
             inner: Mutex::new(Queues {
                 queues: std::array::from_fn(|_| VecDeque::new()),
                 bytes: 0,
-                peak_bytes: 0,
             }),
             notify: Notify::new(),
             closed: AtomicBool::new(false),
@@ -193,15 +171,14 @@ impl PriorityQueue {
         }
         inner.queues[priority.index()].push_back(event);
         inner.bytes += len;
-        inner.peak_bytes = inner.peak_bytes.max(inner.bytes);
         drop(inner);
         self.notify.notify_one();
         true
     }
 
-    /// The trim flag travels with the event so the queue lock drops before
-    /// `trim_allocator` walks glibc's heaps.
-    fn take_one(inner: &mut Queues) -> Option<(String, Priority, bool)> {
+    fn pop_inner(&self) -> Option<(String, Priority)> {
+        let mut guard = self.inner.lock();
+        let inner = &mut *guard;
         for (index, queue) in inner.queues.iter_mut().enumerate() {
             if let Some(event) = queue.pop_front() {
                 inner.bytes -= event.len();
@@ -209,25 +186,10 @@ impl PriorityQueue {
                 if queue.is_empty() && queue.capacity() > 1024 {
                     queue.shrink_to_fit();
                 }
-                let should_trim = inner.bytes == 0 && inner.peak_bytes > TRIM_THRESHOLD;
-                if should_trim {
-                    inner.peak_bytes = 0;
-                }
-                return Some((event, Priority::from_index(index), should_trim));
+                return Some((event, Priority::from_index(index)));
             }
         }
         None
-    }
-
-    fn pop_inner(&self) -> Option<(String, Priority)> {
-        let (event, priority, should_trim) = {
-            let mut inner = self.inner.lock();
-            Self::take_one(&mut inner)?
-        };
-        if should_trim {
-            trim_allocator();
-        }
-        Some((event, priority))
     }
 
     /// Non-blocking pop. Returns `None` if all queues are empty.
@@ -291,25 +253,17 @@ impl PriorityQueue {
     /// High → Medium → Low order (FIFO within each priority), so a snapshot
     /// written from the result can restore the exact dispatch order on boot.
     pub fn drain(&self) -> Vec<(String, Priority)> {
-        let (out, should_trim) = {
-            let mut inner = self.inner.lock();
-            let mut out = Vec::new();
-            for (index, queue) in inner.queues.iter_mut().enumerate() {
-                let priority = Priority::from_index(index);
-                out.extend(queue.drain(..).map(|event| (event, priority)));
+        let mut inner = self.inner.lock();
+        let mut out = Vec::new();
+        for (index, queue) in inner.queues.iter_mut().enumerate() {
+            let priority = Priority::from_index(index);
+            out.extend(queue.drain(..).map(|event| (event, priority)));
 
-                if queue.capacity() > 1024 {
-                    queue.shrink_to_fit();
-                }
+            if queue.capacity() > 1024 {
+                queue.shrink_to_fit();
             }
-            inner.bytes = 0;
-            let peak = inner.peak_bytes;
-            inner.peak_bytes = 0;
-            (out, peak > TRIM_THRESHOLD)
-        }; // release the queue lock before spawning the trim thread
-        if should_trim {
-            trim_allocator();
         }
+        inner.bytes = 0;
         out
     }
 }

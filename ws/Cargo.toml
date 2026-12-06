@@ -8,7 +8,7 @@ rust-version = "1.100"
 anyhow = "1"
 arc-swap = "1"
 dashmap = { version = "6", features = ["inline"] }
-mimalloc = { version = "0.1.52", optional = true }
+mimalloc = { version = "0.1", optional = true }
 minreq = { version = "3", default-features = false, features = ["https-rustls"] }
 parking_lot = "0.12"
 rustc-hash = "2"
@@ -25,7 +25,7 @@ twilight-gateway = { version = "0.18", default-features = false, features = ["ru
 twilight-model = "0.18"
 
 [features]
-default = ["metrics", "multi-thread"]
+default = ["metrics", "multi-thread", "mimalloc"]
 metrics = []
 # zstd decreases network bandwdith, but has significant CPU cost
 zstd = ["twilight-gateway/zstd"]
