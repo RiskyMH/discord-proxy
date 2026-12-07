@@ -19,6 +19,7 @@ FROM chef AS builder
 COPY --from=planner /app/recipe.json recipe.json
 COPY .cargo .cargo
 COPY .cargo/config-dockerfile.toml .cargo/config.toml
+COPY vendor ./vendor
 
 RUN --mount=type=cache,target=/usr/local/cargo/registry \
     --mount=type=cache,target=/usr/local/cargo/git \
