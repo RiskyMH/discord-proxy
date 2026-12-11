@@ -10,4 +10,4 @@ For more information on the specifics, please take a look at
 
 ---
 
-Patched to fix queue leak as it doesn't get cleared fully in GC.
+Patched to change a few things (i.e. [unmerged fix](https://github.com/twilight-rs/twilight/pull/2674), making GC more frequent and not exposing as much private info in logs)

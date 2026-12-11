@@ -11,7 +11,7 @@
         "spec": {
           "query": {
             "kind": "DataQuery",
-            "group": "grafana",
+            "group": "",
             "version": "v0",
             "spec": {
               "limit": 100,
@@ -24,7 +24,10 @@
           "hide": true,
           "iconColor": "rgba(0, 211, 255, 1)",
           "name": "Annotations & Alerts",
-          "builtIn": true
+          "builtIn": true,
+          "legacyOptions": {
+            "type": "dashboard"
+          }
         }
       }
     ],
@@ -36,7 +39,6 @@
         "spec": {
           "id": 10,
           "title": "Reqs/s",
-          "description": "",
           "links": [],
           "data": {
             "kind": "QueryGroup",
@@ -53,16 +55,11 @@
                         "name": "${datasource}"
                       },
                       "spec": {
-                        "editorMode": "code",
                         "exemplar": true,
-                        "expr": "sum(rate(discord_proxy_incoming_requests_total[$__rate_interval])) by (method)",
+                        "expr": "sum(rate(discord_proxy_upstream_responses_total[$__rate_interval])) by (method)",
                         "interval": "",
                         "legendFormat": "{{method}}",
-                        "queryType": "randomWalk",
-                        "range": true
-                      },
-                      "labels": {
-                        "grafana.app/export-label": "prometheus-1"
+                        "queryType": "randomWalk"
                       }
                     },
                     "refId": "A",
@@ -81,12 +78,9 @@
                       },
                       "spec": {
                         "exemplar": true,
-                        "expr": "sum(rate(discord_proxy_incoming_requests_total[1m]))",
+                        "expr": "sum(rate(discord_proxy_upstream_responses_total[1m]))",
                         "interval": "",
                         "legendFormat": "Total"
-                      },
-                      "labels": {
-                        "grafana.app/export-label": "prometheus-1"
                       }
                     },
                     "refId": "B",
@@ -101,7 +95,7 @@
           "vizConfig": {
             "kind": "VizConfig",
             "group": "timeseries",
-            "version": "13.2.4",
+            "version": "",
             "spec": {
               "options": {
                 "legend": {
@@ -111,9 +105,7 @@
                   "showLegend": true
                 },
                 "tooltip": {
-                  "hideZeros": false,
-                  "mode": "single",
-                  "sort": "none"
+                  "mode": "single"
                 }
               },
               "fieldConfig": {
@@ -123,7 +115,7 @@
                     "mode": "absolute",
                     "steps": [
                       {
-                        "value": 0,
+                        "value": null,
                         "color": "green"
                       },
                       {
@@ -133,17 +125,12 @@
                     ]
                   },
                   "color": {
-                    "mode": "palette-classic",
-                    "seriesBy": "max"
+                    "mode": "palette-classic"
                   },
                   "custom": {
-                    "axisBorderShow": false,
-                    "axisCenteredZero": false,
-                    "axisColorMode": "text",
                     "axisLabel": "",
                     "axisPlacement": "auto",
                     "barAlignment": 0,
-                    "barWidthFactor": 0.9,
                     "drawStyle": "line",
                     "fillOpacity": 0,
                     "gradientMode": "none",
@@ -152,18 +139,13 @@
                       "tooltip": false,
                       "viz": false
                     },
-                    "insertNulls": false,
                     "lineInterpolation": "linear",
-                    "lineStyle": {
-                      "fill": "solid"
-                    },
                     "lineWidth": 1,
-                    "pointSize": 1,
+                    "pointSize": 5,
                     "scaleDistribution": {
                       "type": "linear"
                     },
-                    "showPoints": "always",
-                    "showValues": false,
+                    "showPoints": "auto",
                     "spanNulls": false,
                     "stacking": {
                       "group": "A",
@@ -185,7 +167,6 @@
         "spec": {
           "id": 11,
           "title": "Latency",
-          "description": "",
           "links": [],
           "data": {
             "kind": "QueryGroup",
@@ -203,13 +184,10 @@
                       },
                       "spec": {
                         "exemplar": true,
-                        "expr": "histogram_quantile(0.9, sum(rate(discord_proxy_request_duration_seconds_bucket[5m])) by (le))",
+                        "expr": "histogram_quantile(0.9, sum(rate(discord_proxy_upstream_duration_seconds_bucket[5m])) by (le))",
                         "interval": "",
                         "legendFormat": "90th",
                         "queryType": "randomWalk"
-                      },
-                      "labels": {
-                        "grafana.app/export-label": "prometheus-1"
                       }
                     },
                     "refId": "A",
@@ -228,12 +206,9 @@
                       },
                       "spec": {
                         "exemplar": true,
-                        "expr": "histogram_quantile(0.95, sum(rate(discord_proxy_request_duration_seconds_bucket[5m])) by (le))",
+                        "expr": "histogram_quantile(0.95, sum(rate(discord_proxy_upstream_duration_seconds_bucket[5m])) by (le))",
                         "interval": "",
                         "legendFormat": "95th"
-                      },
-                      "labels": {
-                        "grafana.app/export-label": "prometheus-1"
                       }
                     },
                     "refId": "B",
@@ -252,12 +227,9 @@
                       },
                       "spec": {
                         "exemplar": true,
-                        "expr": "histogram_quantile(0.99, sum(rate(discord_proxy_request_duration_seconds_bucket[5m])) by (le))",
+                        "expr": "histogram_quantile(0.99, sum(rate(discord_proxy_upstream_duration_seconds_bucket[5m])) by (le))",
                         "interval": "",
                         "legendFormat": "99th"
-                      },
-                      "labels": {
-                        "grafana.app/export-label": "prometheus-1"
                       }
                     },
                     "refId": "C",
@@ -272,7 +244,7 @@
           "vizConfig": {
             "kind": "VizConfig",
             "group": "timeseries",
-            "version": "13.2.4",
+            "version": "",
             "spec": {
               "options": {
                 "legend": {
@@ -282,9 +254,7 @@
                   "showLegend": true
                 },
                 "tooltip": {
-                  "hideZeros": false,
-                  "mode": "single",
-                  "sort": "none"
+                  "mode": "single"
                 }
               },
               "fieldConfig": {
@@ -294,7 +264,7 @@
                     "mode": "absolute",
                     "steps": [
                       {
-                        "value": 0,
+                        "value": null,
                         "color": "green"
                       },
                       {
@@ -307,13 +277,9 @@
                     "mode": "palette-classic"
                   },
                   "custom": {
-                    "axisBorderShow": false,
-                    "axisCenteredZero": false,
-                    "axisColorMode": "text",
                     "axisLabel": "",
                     "axisPlacement": "auto",
                     "barAlignment": 0,
-                    "barWidthFactor": 0.6,
                     "drawStyle": "line",
                     "fillOpacity": 0,
                     "gradientMode": "none",
@@ -322,7 +288,6 @@
                       "tooltip": false,
                       "viz": false
                     },
-                    "insertNulls": false,
                     "lineInterpolation": "linear",
                     "lineWidth": 1,
                     "pointSize": 4,
@@ -330,7 +295,6 @@
                       "type": "linear"
                     },
                     "showPoints": "auto",
-                    "showValues": false,
                     "spanNulls": false,
                     "stacking": {
                       "group": "A",
@@ -352,7 +316,6 @@
         "spec": {
           "id": 12,
           "title": "Latency 99th",
-          "description": "",
           "links": [],
           "data": {
             "kind": "QueryGroup",
@@ -370,13 +333,10 @@
                       },
                       "spec": {
                         "exemplar": true,
-                        "expr": "histogram_quantile(0.99, sum(rate(discord_proxy_request_duration_seconds_bucket[5m])) by (le, method, route))",
+                        "expr": "histogram_quantile(0.99, sum(rate(discord_proxy_upstream_duration_seconds_bucket[5m])) by (le, method, route))",
                         "interval": "",
                         "legendFormat": "{{method}} {{route}}",
                         "queryType": "randomWalk"
-                      },
-                      "labels": {
-                        "grafana.app/export-label": "prometheus-1"
                       }
                     },
                     "refId": "A",
@@ -391,7 +351,7 @@
           "vizConfig": {
             "kind": "VizConfig",
             "group": "timeseries",
-            "version": "13.2.4",
+            "version": "",
             "spec": {
               "options": {
                 "legend": {
@@ -401,9 +361,7 @@
                   "showLegend": true
                 },
                 "tooltip": {
-                  "hideZeros": false,
-                  "mode": "single",
-                  "sort": "none"
+                  "mode": "single"
                 }
               },
               "fieldConfig": {
@@ -413,7 +371,7 @@
                     "mode": "absolute",
                     "steps": [
                       {
-                        "value": 0,
+                        "value": null,
                         "color": "green"
                       },
                       {
@@ -426,13 +384,9 @@
                     "mode": "palette-classic"
                   },
                   "custom": {
-                    "axisBorderShow": false,
-                    "axisCenteredZero": false,
-                    "axisColorMode": "text",
                     "axisLabel": "",
                     "axisPlacement": "auto",
                     "barAlignment": 0,
-                    "barWidthFactor": 0.6,
                     "drawStyle": "line",
                     "fillOpacity": 0,
                     "gradientMode": "none",
@@ -441,7 +395,6 @@
                       "tooltip": false,
                       "viz": false
                     },
-                    "insertNulls": false,
                     "lineInterpolation": "linear",
                     "lineWidth": 1,
                     "pointSize": 5,
@@ -449,7 +402,6 @@
                       "type": "linear"
                     },
                     "showPoints": "auto",
-                    "showValues": false,
                     "spanNulls": false,
                     "stacking": {
                       "group": "A",
@@ -471,7 +423,6 @@
         "spec": {
           "id": 14,
           "title": "429s (1h)",
-          "description": "",
           "links": [],
           "data": {
             "kind": "QueryGroup",
@@ -489,13 +440,10 @@
                       },
                       "spec": {
                         "exemplar": true,
-                        "expr": "sum(increase(discord_proxy_429_total[1h]))",
+                        "expr": "sum(increase(discord_proxy_upstream_responses_total{status=\"429\"}[1h]))",
                         "interval": "",
                         "legendFormat": "",
                         "queryType": "randomWalk"
-                      },
-                      "labels": {
-                        "grafana.app/export-label": "prometheus-1"
                       }
                     },
                     "refId": "A",
@@ -512,14 +460,13 @@
           "vizConfig": {
             "kind": "VizConfig",
             "group": "stat",
-            "version": "13.2.4",
+            "version": "8.3.3",
             "spec": {
               "options": {
                 "colorMode": "value",
                 "graphMode": "area",
                 "justifyMode": "auto",
                 "orientation": "auto",
-                "percentChangeColorMode": "standard",
                 "reduceOptions": {
                   "calcs": [
                     "lastNotNull"
@@ -527,10 +474,8 @@
                   "fields": "",
                   "values": false
                 },
-                "showPercentChange": false,
                 "text": {},
-                "textMode": "auto",
-                "wideLayout": true
+                "textMode": "auto"
               },
               "fieldConfig": {
                 "defaults": {
@@ -538,7 +483,7 @@
                     "mode": "absolute",
                     "steps": [
                       {
-                        "value": 0,
+                        "value": null,
                         "color": "green"
                       }
                     ]
@@ -558,7 +503,6 @@
         "spec": {
           "id": 15,
           "title": "429",
-          "description": "",
           "links": [],
           "data": {
             "kind": "QueryGroup",
@@ -576,13 +520,10 @@
                       },
                       "spec": {
                         "exemplar": true,
-                        "expr": "sum by (method, route, scope) (rate(discord_proxy_429_total[$__rate_interval]))",
+                        "expr": "sum by(method, status, route) (rate(discord_proxy_upstream_responses_total{status=\"429\"}[$__rate_interval]))",
                         "interval": "",
-                        "legendFormat": "{{method}} {{route}} ({{scope}})",
+                        "legendFormat": "{{method}} {{route}} ({{status}})",
                         "queryType": "randomWalk"
-                      },
-                      "labels": {
-                        "grafana.app/export-label": "prometheus-1"
                       }
                     },
                     "refId": "A",
@@ -597,7 +538,7 @@
           "vizConfig": {
             "kind": "VizConfig",
             "group": "timeseries",
-            "version": "13.2.4",
+            "version": "",
             "spec": {
               "options": {
                 "legend": {
@@ -607,9 +548,7 @@
                   "showLegend": true
                 },
                 "tooltip": {
-                  "hideZeros": false,
-                  "mode": "single",
-                  "sort": "none"
+                  "mode": "single"
                 }
               },
               "fieldConfig": {
@@ -619,7 +558,7 @@
                     "mode": "absolute",
                     "steps": [
                       {
-                        "value": 0,
+                        "value": null,
                         "color": "green"
                       },
                       {
@@ -632,13 +571,9 @@
                     "mode": "palette-classic"
                   },
                   "custom": {
-                    "axisBorderShow": false,
-                    "axisCenteredZero": false,
-                    "axisColorMode": "text",
                     "axisLabel": "",
                     "axisPlacement": "auto",
                     "barAlignment": 0,
-                    "barWidthFactor": 0.6,
                     "drawStyle": "line",
                     "fillOpacity": 0,
                     "gradientMode": "none",
@@ -647,7 +582,6 @@
                       "tooltip": false,
                       "viz": false
                     },
-                    "insertNulls": false,
                     "lineInterpolation": "linear",
                     "lineWidth": 1,
                     "pointSize": 5,
@@ -655,7 +589,6 @@
                       "type": "linear"
                     },
                     "showPoints": "auto",
-                    "showValues": false,
                     "spanNulls": false,
                     "stacking": {
                       "group": "A",
@@ -677,7 +610,6 @@
         "spec": {
           "id": 17,
           "title": "Reqs /s (curr)",
-          "description": "",
           "links": [],
           "data": {
             "kind": "QueryGroup",
@@ -695,12 +627,9 @@
                       },
                       "spec": {
                         "exemplar": true,
-                        "expr": "sum(rate(discord_proxy_incoming_requests_total[$__rate_interval]))",
+                        "expr": "sum(rate(discord_proxy_upstream_responses_total[$__rate_interval]))",
                         "interval": "",
                         "legendFormat": ""
-                      },
-                      "labels": {
-                        "grafana.app/export-label": "prometheus-1"
                       }
                     },
                     "refId": "A",
@@ -715,14 +644,13 @@
           "vizConfig": {
             "kind": "VizConfig",
             "group": "stat",
-            "version": "13.2.4",
+            "version": "8.3.3",
             "spec": {
               "options": {
                 "colorMode": "value",
                 "graphMode": "none",
                 "justifyMode": "auto",
                 "orientation": "auto",
-                "percentChangeColorMode": "standard",
                 "reduceOptions": {
                   "calcs": [
                     "lastNotNull"
@@ -730,10 +658,8 @@
                   "fields": "",
                   "values": false
                 },
-                "showPercentChange": false,
                 "text": {},
-                "textMode": "auto",
-                "wideLayout": true
+                "textMode": "auto"
               },
               "fieldConfig": {
                 "defaults": {
@@ -741,7 +667,7 @@
                     "mode": "absolute",
                     "steps": [
                       {
-                        "value": 0,
+                        "value": null,
                         "color": "green"
                       }
                     ]
@@ -761,7 +687,6 @@
         "spec": {
           "id": 2,
           "title": "5XX",
-          "description": "",
           "links": [],
           "data": {
             "kind": "QueryGroup",
@@ -779,13 +704,10 @@
                       },
                       "spec": {
                         "exemplar": true,
-                        "expr": "sum by (method, status, route, canonical_reason) (rate(discord_proxy_upstream_responses_total{status=~\"5..\"}[$__rate_interval]))",
+                        "expr": "sum by(method, status, route) (rate(discord_proxy_upstream_responses_total{status=~\"5..\"}[$__rate_interval]))",
                         "interval": "",
-                        "legendFormat": "{{method}} {{route}} ({{status}} {{canonical_reason}})",
+                        "legendFormat": "{{method}} {{route}} ({{status}})",
                         "queryType": "randomWalk"
-                      },
-                      "labels": {
-                        "grafana.app/export-label": "prometheus-1"
                       }
                     },
                     "refId": "A",
@@ -800,7 +722,7 @@
           "vizConfig": {
             "kind": "VizConfig",
             "group": "timeseries",
-            "version": "13.2.4",
+            "version": "",
             "spec": {
               "options": {
                 "legend": {
@@ -810,9 +732,7 @@
                   "showLegend": true
                 },
                 "tooltip": {
-                  "hideZeros": false,
-                  "mode": "single",
-                  "sort": "none"
+                  "mode": "single"
                 }
               },
               "fieldConfig": {
@@ -822,7 +742,7 @@
                     "mode": "absolute",
                     "steps": [
                       {
-                        "value": 0,
+                        "value": null,
                         "color": "green"
                       },
                       {
@@ -836,13 +756,9 @@
                   },
                   "noValue": "0",
                   "custom": {
-                    "axisBorderShow": false,
-                    "axisCenteredZero": false,
-                    "axisColorMode": "text",
                     "axisLabel": "",
                     "axisPlacement": "auto",
                     "barAlignment": 0,
-                    "barWidthFactor": 0.6,
                     "drawStyle": "line",
                     "fillOpacity": 0,
                     "gradientMode": "none",
@@ -851,7 +767,6 @@
                       "tooltip": false,
                       "viz": false
                     },
-                    "insertNulls": false,
                     "lineInterpolation": "linear",
                     "lineWidth": 1,
                     "pointSize": 5,
@@ -859,7 +774,6 @@
                       "type": "linear"
                     },
                     "showPoints": "auto",
-                    "showValues": false,
                     "spanNulls": false,
                     "stacking": {
                       "group": "A",
@@ -881,7 +795,6 @@
         "spec": {
           "id": 22,
           "title": "In flight",
-          "description": "",
           "links": [],
           "data": {
             "kind": "QueryGroup",
@@ -901,10 +814,7 @@
                         "exemplar": true,
                         "expr": "sum(discord_proxy_in_flight)",
                         "interval": "",
-                        "legendFormat": "Inbound"
-                      },
-                      "labels": {
-                        "grafana.app/export-label": "prometheus-1"
+                        "legendFormat": "inbound"
                       }
                     },
                     "refId": "A",
@@ -925,10 +835,7 @@
                         "exemplar": true,
                         "expr": "sum(discord_proxy_upstream_in_flight)",
                         "interval": "",
-                        "legendFormat": "Upstream"
-                      },
-                      "labels": {
-                        "grafana.app/export-label": "prometheus-1"
+                        "legendFormat": "upstream"
                       }
                     },
                     "refId": "B",
@@ -943,7 +850,7 @@
           "vizConfig": {
             "kind": "VizConfig",
             "group": "timeseries",
-            "version": "13.2.4",
+            "version": "",
             "spec": {
               "options": {
                 "legend": {
@@ -953,9 +860,7 @@
                   "showLegend": true
                 },
                 "tooltip": {
-                  "hideZeros": false,
-                  "mode": "single",
-                  "sort": "none"
+                  "mode": "single"
                 }
               },
               "fieldConfig": {
@@ -964,7 +869,7 @@
                     "mode": "absolute",
                     "steps": [
                       {
-                        "value": 0,
+                        "value": null,
                         "color": "green"
                       },
                       {
@@ -977,13 +882,9 @@
                     "mode": "palette-classic"
                   },
                   "custom": {
-                    "axisBorderShow": false,
-                    "axisCenteredZero": false,
-                    "axisColorMode": "text",
                     "axisLabel": "",
                     "axisPlacement": "auto",
                     "barAlignment": 0,
-                    "barWidthFactor": 0.6,
                     "drawStyle": "line",
                     "fillOpacity": 0,
                     "gradientMode": "none",
@@ -992,7 +893,6 @@
                       "tooltip": false,
                       "viz": false
                     },
-                    "insertNulls": false,
                     "lineInterpolation": "linear",
                     "lineWidth": 1,
                     "pointSize": 5,
@@ -1000,7 +900,6 @@
                       "type": "linear"
                     },
                     "showPoints": "auto",
-                    "showValues": false,
                     "spanNulls": false,
                     "stacking": {
                       "group": "A",
@@ -1022,7 +921,6 @@
         "spec": {
           "id": 4,
           "title": "Latency 90th",
-          "description": "",
           "links": [],
           "data": {
             "kind": "QueryGroup",
@@ -1039,17 +937,13 @@
                         "name": "${datasource}"
                       },
                       "spec": {
-                        "editorMode": "code",
                         "exemplar": true,
-                        "expr": "histogram_quantile(0.90, sum(rate(discord_proxy_request_duration_seconds_bucket[5m])) by (le, method, route))",
+                        "expr": "histogram_quantile(0.90, sum(rate(discord_proxy_upstream_duration_seconds_bucket[5m])) by (le, method, route))",
                         "instant": false,
                         "interval": "1m",
                         "intervalFactor": 1,
                         "legendFormat": "{{method}} {{route}}",
                         "queryType": "randomWalk"
-                      },
-                      "labels": {
-                        "grafana.app/export-label": "prometheus-1"
                       }
                     },
                     "refId": "A",
@@ -1058,15 +952,13 @@
                 }
               ],
               "transformations": [],
-              "queryOptions": {
-                "maxDataPoints": 50
-              }
+              "queryOptions": {}
             }
           },
           "vizConfig": {
             "kind": "VizConfig",
             "group": "timeseries",
-            "version": "13.2.4",
+            "version": "",
             "spec": {
               "options": {
                 "legend": {
@@ -1076,9 +968,7 @@
                   "showLegend": true
                 },
                 "tooltip": {
-                  "hideZeros": false,
-                  "mode": "single",
-                  "sort": "none"
+                  "mode": "single"
                 }
               },
               "fieldConfig": {
@@ -1088,7 +978,7 @@
                     "mode": "absolute",
                     "steps": [
                       {
-                        "value": 0,
+                        "value": null,
                         "color": "green"
                       },
                       {
@@ -1102,13 +992,9 @@
                   },
                   "noValue": "0",
                   "custom": {
-                    "axisBorderShow": false,
-                    "axisCenteredZero": false,
-                    "axisColorMode": "text",
                     "axisLabel": "",
                     "axisPlacement": "auto",
                     "barAlignment": 0,
-                    "barWidthFactor": 0.6,
                     "drawStyle": "line",
                     "fillOpacity": 0,
                     "gradientMode": "none",
@@ -1117,7 +1003,6 @@
                       "tooltip": false,
                       "viz": false
                     },
-                    "insertNulls": false,
                     "lineInterpolation": "linear",
                     "lineWidth": 1,
                     "pointSize": 5,
@@ -1125,7 +1010,6 @@
                       "type": "linear"
                     },
                     "showPoints": "auto",
-                    "showValues": false,
                     "spanNulls": false,
                     "stacking": {
                       "group": "A",
@@ -1147,7 +1031,6 @@
         "spec": {
           "id": 6,
           "title": "Reqs by path",
-          "description": "",
           "links": [],
           "data": {
             "kind": "QueryGroup",
@@ -1164,18 +1047,11 @@
                         "name": "${datasource}"
                       },
                       "spec": {
-                        "editorMode": "code",
-                        "exemplar": false,
-                        "expr": "sum by (method, route) (rate(discord_proxy_incoming_requests_total[$__rate_interval]))",
-                        "format": "time_series",
-                        "instant": false,
+                        "exemplar": true,
+                        "expr": "sum by (route) (rate(discord_proxy_upstream_responses_total[$__rate_interval]))",
                         "interval": "",
-                        "legendFormat": "{{method}} {{route}}",
-                        "queryType": "randomWalk",
-                        "range": true
-                      },
-                      "labels": {
-                        "grafana.app/export-label": "prometheus-1"
+                        "legendFormat": "{{route}}",
+                        "queryType": "randomWalk"
                       }
                     },
                     "refId": "A",
@@ -1184,28 +1060,23 @@
                 }
               ],
               "transformations": [],
-              "queryOptions": {
-                "maxDataPoints": 150
-              }
+              "queryOptions": {}
             }
           },
           "vizConfig": {
             "kind": "VizConfig",
             "group": "timeseries",
-            "version": "13.2.4",
+            "version": "",
             "spec": {
               "options": {
                 "legend": {
                   "calcs": [],
                   "displayMode": "list",
-                  "enableFacetedFilter": false,
                   "placement": "bottom",
                   "showLegend": true
                 },
                 "tooltip": {
-                  "hideZeros": false,
-                  "mode": "single",
-                  "sort": "none"
+                  "mode": "single"
                 }
               },
               "fieldConfig": {
@@ -1215,7 +1086,7 @@
                     "mode": "absolute",
                     "steps": [
                       {
-                        "value": 0,
+                        "value": null,
                         "color": "green"
                       },
                       {
@@ -1225,17 +1096,12 @@
                     ]
                   },
                   "color": {
-                    "mode": "palette-classic",
-                    "seriesBy": "max"
+                    "mode": "palette-classic"
                   },
                   "custom": {
-                    "axisBorderShow": false,
-                    "axisCenteredZero": false,
-                    "axisColorMode": "text",
                     "axisLabel": "",
                     "axisPlacement": "auto",
                     "barAlignment": 0,
-                    "barWidthFactor": 0.9,
                     "drawStyle": "line",
                     "fillOpacity": 0,
                     "gradientMode": "none",
@@ -1244,18 +1110,13 @@
                       "tooltip": false,
                       "viz": false
                     },
-                    "insertNulls": 1200000,
-                    "lineInterpolation": "smooth",
-                    "lineStyle": {
-                      "fill": "solid"
-                    },
+                    "lineInterpolation": "linear",
                     "lineWidth": 1,
-                    "pointSize": 1,
+                    "pointSize": 5,
                     "scaleDistribution": {
                       "type": "linear"
                     },
-                    "showPoints": "always",
-                    "showValues": false,
+                    "showPoints": "auto",
                     "spanNulls": false,
                     "stacking": {
                       "group": "A",
@@ -1264,8 +1125,7 @@
                     "thresholdsStyle": {
                       "mode": "off"
                     }
-                  },
-                  "fieldMinMax": false
+                  }
                 },
                 "overrides": []
               }
@@ -1278,7 +1138,6 @@
         "spec": {
           "id": 8,
           "title": "Status codes",
-          "description": "",
           "links": [],
           "data": {
             "kind": "QueryGroup",
@@ -1300,9 +1159,6 @@
                         "interval": "",
                         "legendFormat": "{{status}} {{canonical_reason}}",
                         "queryType": "randomWalk"
-                      },
-                      "labels": {
-                        "grafana.app/export-label": "prometheus-1"
                       }
                     },
                     "refId": "A",
@@ -1317,7 +1173,7 @@
           "vizConfig": {
             "kind": "VizConfig",
             "group": "timeseries",
-            "version": "13.2.4",
+            "version": "",
             "spec": {
               "options": {
                 "legend": {
@@ -1327,9 +1183,7 @@
                   "showLegend": true
                 },
                 "tooltip": {
-                  "hideZeros": false,
-                  "mode": "single",
-                  "sort": "none"
+                  "mode": "single"
                 }
               },
               "fieldConfig": {
@@ -1339,7 +1193,7 @@
                     "mode": "absolute",
                     "steps": [
                       {
-                        "value": 0,
+                        "value": null,
                         "color": "green"
                       },
                       {
@@ -1352,13 +1206,9 @@
                     "mode": "palette-classic"
                   },
                   "custom": {
-                    "axisBorderShow": false,
-                    "axisCenteredZero": false,
-                    "axisColorMode": "text",
                     "axisLabel": "",
                     "axisPlacement": "auto",
                     "barAlignment": 0,
-                    "barWidthFactor": 0.6,
                     "drawStyle": "line",
                     "fillOpacity": 0,
                     "gradientMode": "none",
@@ -1367,7 +1217,6 @@
                       "tooltip": false,
                       "viz": false
                     },
-                    "insertNulls": false,
                     "lineInterpolation": "linear",
                     "lineWidth": 1,
                     "pointSize": 5,
@@ -1375,7 +1224,6 @@
                       "type": "linear"
                     },
                     "showPoints": "auto",
-                    "showValues": false,
                     "spanNulls": false,
                     "stacking": {
                       "group": "A",
@@ -1481,7 +1329,7 @@
               "x": 0,
               "y": 15,
               "width": 24,
-              "height": 12,
+              "height": 8,
               "element": {
                 "kind": "ElementReference",
                 "name": "panel-6"
@@ -1492,7 +1340,7 @@
             "kind": "GridLayoutItem",
             "spec": {
               "x": 0,
-              "y": 27,
+              "y": 23,
               "width": 12,
               "height": 9,
               "element": {
@@ -1505,7 +1353,7 @@
             "kind": "GridLayoutItem",
             "spec": {
               "x": 12,
-              "y": 27,
+              "y": 23,
               "width": 12,
               "height": 9,
               "element": {
@@ -1518,7 +1366,7 @@
             "kind": "GridLayoutItem",
             "spec": {
               "x": 0,
-              "y": 36,
+              "y": 32,
               "width": 12,
               "height": 8,
               "element": {
@@ -1531,7 +1379,7 @@
             "kind": "GridLayoutItem",
             "spec": {
               "x": 12,
-              "y": 36,
+              "y": 32,
               "width": 12,
               "height": 8,
               "element": {
@@ -1548,7 +1396,6 @@
     "preload": false,
     "tags": [],
     "timeSettings": {
-      "timezone": "UTC",
       "from": "now-1h",
       "to": "now",
       "autoRefresh": "10s",
@@ -1577,8 +1424,8 @@
           "refresh": "onDashboardLoad",
           "regex": "",
           "current": {
-            "text": "",
-            "value": ""
+            "text": "Prometheus",
+            "value": "Prometheus"
           },
           "options": [],
           "multi": false,

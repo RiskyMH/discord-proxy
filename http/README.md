@@ -79,9 +79,3 @@ a `Route` template variable.
   memory is bounded by backpressure and there is no fixed per-request cap.
   Response headers reach the client as soon as upstream sends them; an upstream
   error after headers cannot change the status code.
-
-## Logging
-
-INFO for this proxy, WARN for all `twilight*` targets — their INFO logs expose
-rate-limit bucket internals. The filter is a prefix match on the target;
-`RUST_LOG` is not parsed.

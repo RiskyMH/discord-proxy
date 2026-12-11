@@ -134,13 +134,14 @@ fn canonical_reason(status: u16) -> &'static str {
 }
 
 /// `(prometheus le label, upper bound in nanoseconds)`.
-type Bounds = [(&'static str, u64); 16];
+type Bounds = [(&'static str, u64); 15];
+type RequestDurationBounds = [(&'static str, u64); 19];
+
 const DURATION_BOUNDS: Bounds = [
     ("0.001", 1_000_000),
     ("0.0025", 2_500_000),
     ("0.005", 5_000_000),
     ("0.01", 10_000_000),
-    ("0.025", 25_000_000),
     ("0.05", 50_000_000),
     ("0.1", 100_000_000),
     ("0.25", 250_000_000),
@@ -154,7 +155,31 @@ const DURATION_BOUNDS: Bounds = [
     ("+Inf", u64::MAX),
 ];
 
-const RATELIMIT_BOUNDS: [(&str, u64); 19] = [
+/// Requests can spend much longer in rate-limit queues than individual
+/// upstream calls can take. Keep extra long-tail buckets local to this metric.
+const REQUEST_DURATION_BOUNDS: RequestDurationBounds = [
+    ("0.001", 1_000_000),
+    ("0.0025", 2_500_000),
+    ("0.005", 5_000_000),
+    ("0.01", 10_000_000),
+    ("0.05", 50_000_000),
+    ("0.1", 100_000_000),
+    ("0.25", 250_000_000),
+    ("0.5", 500_000_000),
+    ("1", 1_000_000_000),
+    ("2.5", 2_500_000_000),
+    ("5", 5_000_000_000),
+    ("10", 10_000_000_000),
+    ("30", 30_000_000_000),
+    ("60", 60_000_000_000),
+    ("120", 120_000_000_000),
+    ("300", 300_000_000_000),
+    ("600", 600_000_000_000),
+    ("1200", 1_200_000_000_000),
+    ("+Inf", u64::MAX),
+];
+
+const RATELIMIT_BOUNDS: [(&str, u64); 36] = [
     ("0", 0),
     ("0.0001", 100_000),
     ("0.0005", 500_000),
@@ -168,11 +193,28 @@ const RATELIMIT_BOUNDS: [(&str, u64); 19] = [
     ("0.25", 250_000_000),
     ("0.5", 500_000_000),
     ("1", 1_000_000_000),
+    ("1.5", 1_500_000_000),
+    ("2", 2_000_000_000),
     ("2.5", 2_500_000_000),
+    ("3", 3_000_000_000),
+    ("4", 4_000_000_000),
     ("5", 5_000_000_000),
+    ("7.5", 7_500_000_000),
     ("10", 10_000_000_000),
+    ("15", 15_000_000_000),
     ("30", 30_000_000_000),
+    ("45", 45_000_000_000),
     ("60", 60_000_000_000),
+    ("120", 120_000_000_000),
+    ("180", 180_000_000_000),
+    ("240", 240_000_000_000),
+    ("300", 300_000_000_000),
+    ("360", 360_000_000_000),
+    ("420", 420_000_000_000),
+    ("480", 480_000_000_000),
+    ("540", 540_000_000_000),
+    ("600", 600_000_000_000),
+    ("1200", 1_200_000_000_000),
     ("+Inf", u64::MAX),
 ];
 
@@ -226,8 +268,8 @@ pub struct RouteCounters {
     statuses: [AtomicU16; STATUS_SLOTS],
     responses: [[AtomicU64; METHOD_COUNT]; STATUS_SLOTS],
     errors_429: [AtomicU64; METHOD_COUNT * Scope::COUNT],
-    request_duration: [Histogram<16>; METHOD_COUNT],
-    upstream_duration: [Histogram<16>; METHOD_COUNT],
+    request_duration: [Histogram<19>; METHOD_COUNT],
+    upstream_duration: [Histogram<15>; METHOD_COUNT],
 }
 
 impl RouteCounters {
@@ -249,8 +291,8 @@ struct Registry {
     local_errors: [AtomicU64; LocalError::COUNT],
     in_flight: AtomicI64,
     upstream_in_flight: AtomicI64,
-    ratelimit_wait: [Histogram<19>; METHOD_COUNT],
-    global_cooldown: Histogram<16>,
+    ratelimit_wait: [Histogram<36>; METHOD_COUNT],
+    global_cooldown: Histogram<15>,
 }
 
 impl Registry {
@@ -441,7 +483,7 @@ impl Metrics {
             return;
         }
         route.request_duration[method_index(method)]
-            .record(duration.as_nanos() as u64, &DURATION_BOUNDS);
+            .record(duration.as_nanos() as u64, &REQUEST_DURATION_BOUNDS);
     }
 
     pub fn upstream_duration(
@@ -461,7 +503,13 @@ impl Metrics {
 // ---- Render (cold path) ----------------------------------------------------
 
 #[cfg(feature = "metrics")]
-fn emit_histogram(out: &mut String, name: &str, inner: &str, h: &Histogram<16>, bounds: &Bounds) {
+fn emit_histogram<const N: usize>(
+    out: &mut String,
+    name: &str,
+    inner: &str,
+    h: &Histogram<N>,
+    bounds: &[(&'static str, u64); N],
+) {
     let mut cumulative = 0u64;
     for (i, (le, _)) in bounds.iter().enumerate() {
         cumulative += h.buckets[i].load(Ordering::Relaxed);
@@ -484,7 +532,7 @@ fn emit_ratelimit_histogram(
     out: &mut String,
     prefix: &mut String,
     method: &str,
-    h: &Histogram<19>,
+    h: &Histogram<36>,
 ) {
     // Reuse the renderer's scratch instead of reformatting the same method
     // label into every bucket line.
@@ -635,7 +683,7 @@ fn render() -> String {
                     "discord_proxy_request_duration_seconds",
                     &prefix,
                     &c.request_duration[i],
-                    &DURATION_BOUNDS,
+                    &REQUEST_DURATION_BOUNDS,
                 );
             }
         }

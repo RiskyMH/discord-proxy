@@ -10,28 +10,13 @@ use tokio_util::sync::CancellationToken;
 #[global_allocator]
 static GLOBAL: MiMalloc = MiMalloc;
 
-/// INFO for our own crates, WARN for every `twilight*` target — their INFO
-/// logs expose rate-limit bucket internals. `Targets` is a plain prefix
-/// match, so this costs no regex/env-filter machinery in the binary.
-fn init_tracing() {
-    use tracing_subscriber::prelude::*;
-    tracing_subscriber::registry()
-        .with(
-            tracing_subscriber::filter::Targets::new()
-                .with_default(tracing::Level::INFO)
-                .with_target("twilight", tracing::Level::WARN),
-        )
-        .with(tracing_subscriber::fmt::layer())
-        .init();
-}
-
 #[tokio::main(flavor = "current_thread")]
 async fn main() -> anyhow::Result<()> {
+    tracing_subscriber::fmt::init();
     // Install the TLS provider before any connector is built.
     rustls::crypto::aws_lc_rs::default_provider()
         .install_default()
         .map_err(|e| anyhow::anyhow!("failed to install rustls provider: {e:?}"))?;
-    init_tracing();
 
     // Register the signal BEFORE any bind or spawn. `shutdown_signal()`
     // constructs tokio's signal streams at call time, so a SIGTERM in the

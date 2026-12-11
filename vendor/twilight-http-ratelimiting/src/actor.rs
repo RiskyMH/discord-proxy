@@ -172,21 +172,15 @@ pub async fn runner(
             biased;
             () = &mut gc_interval => {
                 let _span = tracing::debug_span!("gc").entered();
-
-                // Remove every idle queue; `buckets` points only at what remains.
-                queues.retain(|(_, queue)| {
-                    let retain = queue.in_flight
-                        || !queue.pending.is_empty()
-                        || queue.reset.is_some();
-
+                // TODO: it may be possible to delete orphan queues ahead of time.
+                queues.retain(|(hash, queue)| {
+                    let retain = queue.in_flight || !queue.pending.is_empty() || queue.reset.is_some();
                     if !retain {
-                        tracing::debug!("removed");
+                        tracing::debug!(hash, "removed");
                     }
 
                     retain
                 });
-
-                // Drop bucket names whose queue no longer exists.
                 buckets.retain(|endpoint, bucket| {
                     let hash = hasher.bucket(bucket, endpoint);
                     queues.find(hash, |&(key, _)| key == hash).is_some()
