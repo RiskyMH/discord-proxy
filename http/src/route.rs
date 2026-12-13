@@ -55,6 +55,7 @@ pub fn endpoint_path(path: &str) -> &str {
 ///
 /// Everything else is a static route part (`@me`, `messages`, `reactions`)
 /// and is shared across all callers. New Discord routes need no changes here.
+#[cfg(test)]
 pub fn normalize_route(path: &str) -> String {
     let mut out = String::with_capacity(path.len() + 2);
     normalize_route_into(&mut out, path);
@@ -84,11 +85,12 @@ pub(crate) fn normalize_route_into(out: &mut String, path: &str) {
         }
         first = false;
 
+        let segment_is_id = is_id(segment);
         let token_position = !masked_token
             && !segment.is_empty()
             && prev2.is_some_and(|s| matches!(s, "webhooks" | "interactions"))
             && prev1.is_some_and(is_id)
-            && !is_id(segment);
+            && !segment_is_id;
         // Template codes appear in two shapes: the create-guild form
         // (`guilds/templates/{code}`, prev2 == "guilds") and the real guild-
         // scoped forms (`guilds/{guild.id}/templates/{template.code}`, where
@@ -110,7 +112,7 @@ pub(crate) fn normalize_route_into(out: &mut String, path: &str) {
             out.push_str("{emoji}");
         } else if code_position {
             out.push_str("{code}");
-        } else if is_id(segment) {
+        } else if segment_is_id {
             out.push_str("{id}");
         } else {
             out.push_str(segment);

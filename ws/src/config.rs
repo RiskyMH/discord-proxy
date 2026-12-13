@@ -515,14 +515,6 @@ impl WsConfig {
         self.filters.set_has_any(kind, false);
     }
 
-    /// Clear the message-channel filter in memory. The caller rewrites the
-    /// shared watched file so other kinds survive the reset.
-    pub fn reset_message_channels(&self) {
-        let _lock = self.watched_mutations.lock();
-        self.filters.map(FilterKind::MessageChannels).clear();
-        self.filters.set_has_any(FilterKind::MessageChannels, false);
-    }
-
     /// Top-level `WATCHED RESET`: clear every filter kind and unlink the
     /// persisted watched-filters snapshot under one lock.
     pub fn reset_all_watched(&self, bot_id: u64) {
@@ -2415,7 +2407,7 @@ mod tests {
             cfg.watched_snapshot_for(FilterKind::MessageChannels).len(),
             2
         );
-        cfg.reset_message_channels();
+        cfg.reset_watched_for(FilterKind::MessageChannels);
         assert!(
             cfg.watched_snapshot_for(FilterKind::MessageChannels)
                 .is_empty()

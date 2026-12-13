@@ -2,10 +2,11 @@
 
 use crate::{Endpoint, GLOBAL_LIMIT_PERIOD, RateLimitHeaders};
 use hashbrown::{HashTable, hash_table::Entry as TableEntry};
+use rustc_hash::{FxBuildHasher, FxHashMap};
 use std::{
-    collections::{HashMap, VecDeque, hash_map::Entry as MapEntry},
+    collections::{VecDeque, hash_map::Entry as MapEntry},
     future::poll_fn,
-    hash::{BuildHasher, Hash as _, Hasher as _, RandomState},
+    hash::{BuildHasher, Hash as _, Hasher as _},
     mem,
     num::NonZero,
     pin::pin,
@@ -21,8 +22,7 @@ use tokio::{
 use tokio_util::time::delay_queue::{DelayQueue, Key};
 
 /// Rate limiter hasher.
-#[derive(Debug)]
-struct Hasher(RandomState);
+struct Hasher(FxBuildHasher);
 
 impl Hasher {
     /// Hashes a bucket and an endpoint's top-level resources.
@@ -112,14 +112,13 @@ pub async fn runner(
     let mut global_remaining = global_limit;
     let mut global_timer = pin!(sleep(Duration::ZERO));
 
-    let mut buckets = HashMap::<Endpoint, Vec<u8>>::new();
-    // Invariants: may never contain more than one task per endpoint at once.
+    let mut buckets: FxHashMap<Endpoint, Vec<u8>> = FxHashMap::default(); // Invariants: may never contain more than one task per endpoint at once.
     let mut in_flight = JoinSet::<(Endpoint, Result<Option<RateLimitHeaders>, RecvError>)>::new();
 
     let mut gc_interval = pin!(sleep(GC_INTERVAL));
     let mut reset = DelayQueue::<u64>::new();
     let mut queues = HashTable::<(u64, Queue)>::new();
-    let hasher = Hasher(RandomState::new());
+    let hasher = Hasher(FxBuildHasher::default());
 
     /// Updates global rate limit state.
     macro_rules! on_global {
@@ -204,7 +203,7 @@ pub async fn runner(
                 }
             }
             Some(Ok((endpoint, headers))) = in_flight.join_next() => {
-                let _span = tracing::info_span!("response").entered();
+                let _span = tracing::debug_span!("response").entered();
                 if let Ok(Some(headers)) = headers {
                     tracing::trace!(?headers);
 
@@ -284,7 +283,15 @@ pub async fn runner(
                     try_pop!(queue);
                 }
             }
-            Some((msg, pred)) = rx.recv() => {
+            msg = rx.recv() => {
+                // `None` means every sender is gone: all `RateLimiter`
+                // clones, outstanding futures, and live permits hold a
+                // clone each. Nothing remains that a dropped `notifier`
+                // or in-flight receiver could panic, so exit instead of
+                // leaking this task (and its queues/timers) forever.
+                let Some((msg, pred)) = msg else {
+                    break;
+                };
                 if msg.notifier.is_closed() {
                     continue;
                 }

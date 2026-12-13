@@ -194,10 +194,19 @@ impl RateLimitHeaders {
     }
 }
 
+/// Clone of the actor channel sender keeping the actor task alive while
+/// a future or permit referencing it is outstanding.
+type ActorSender = mpsc::UnboundedSender<(actor::Message, Option<Predicate>)>;
+
 /// Permit to send a Discord HTTP API request to the acquired endpoint.
 #[derive(Debug)]
 #[must_use = "dropping the permit immediately cancels itself"]
-pub struct Permit(oneshot::Sender<Option<RateLimitHeaders>>);
+pub struct Permit {
+    /// Completion sender for the actor's in-flight receiver.
+    tx: oneshot::Sender<Option<RateLimitHeaders>>,
+    /// Keeps the actor alive until this permit is completed or dropped.
+    _keep_alive: Option<ActorSender>,
+}
 
 impl Permit {
     /// Update the [`RateLimiter`] based on the response headers.
@@ -205,7 +214,7 @@ impl Permit {
     /// Non-completed permits are regarded as cancelled, so only call this
     /// on receiving a response.
     pub fn complete(self, headers: Option<RateLimitHeaders>) {
-        if self.0.send(headers).is_err() {
+        if self.tx.send(headers).is_err() {
             actor_panic()
         }
     }
@@ -214,14 +223,23 @@ impl Permit {
 /// Future that completes when a permit is ready.
 #[derive(Debug)]
 #[must_use = "futures do nothing unless you `.await` or poll them"]
-pub struct PermitFuture(oneshot::Receiver<oneshot::Sender<Option<RateLimitHeaders>>>);
+pub struct PermitFuture {
+    /// Permit sender receiver.
+    rx: oneshot::Receiver<oneshot::Sender<Option<RateLimitHeaders>>>,
+    /// Keeps the actor alive until this future resolves or is dropped;
+    /// transferred to the [`Permit`] on resolution.
+    _keep_alive: Option<ActorSender>,
+}
 
 impl Future for PermitFuture {
     type Output = Permit;
 
     fn poll(mut self: Pin<&mut Self>, cx: &mut Context<'_>) -> Poll<Self::Output> {
-        Pin::new(&mut self.0).poll(cx).map(|r| match r {
-            Ok(sender) => Permit(sender),
+        Pin::new(&mut self.rx).poll(cx).map(|r| match r {
+            Ok(tx) => Permit {
+                tx,
+                _keep_alive: self._keep_alive.take(),
+            },
             Err(_) => actor_panic(),
         })
     }
@@ -230,13 +248,24 @@ impl Future for PermitFuture {
 /// Future that completes when a permit is ready or cancelled.
 #[derive(Debug)]
 #[must_use = "futures do nothing unless you `.await` or poll them"]
-pub struct MaybePermitFuture(oneshot::Receiver<oneshot::Sender<Option<RateLimitHeaders>>>);
+pub struct MaybePermitFuture {
+    /// Permit sender receiver.
+    rx: oneshot::Receiver<oneshot::Sender<Option<RateLimitHeaders>>>,
+    /// Keeps the actor alive until this future resolves or is dropped;
+    /// transferred to the [`Permit`] on resolution.
+    _keep_alive: Option<ActorSender>,
+}
 
 impl Future for MaybePermitFuture {
     type Output = Option<Permit>;
 
     fn poll(mut self: Pin<&mut Self>, cx: &mut Context<'_>) -> Poll<Self::Output> {
-        Pin::new(&mut self.0).poll(cx).map(|r| r.ok().map(Permit))
+        Pin::new(&mut self.rx).poll(cx).map(|r| {
+            r.ok().map(|tx| Permit {
+                tx,
+                _keep_alive: self._keep_alive.take(),
+            })
+        })
     }
 }
 
@@ -284,7 +313,8 @@ type Predicate = Box<dyn FnOnce(Option<Bucket>) -> bool + Send>;
 /// requests and responses.
 ///
 /// Cloning a [`RateLimiter`] increments just the amount of senders for the actor.
-/// The actor completes when there are no senders and non-completed permits left.
+/// Futures and permits returned by this limiter hold a sender clone each, so
+/// the actor completes only when every limiter, future, and permit is gone.
 #[derive(Clone, Debug)]
 pub struct RateLimiter {
     /// Actor message sender.
@@ -312,7 +342,11 @@ impl RateLimiter {
     ///
     /// Permits are queued per endpoint in the order they were requested.
     pub fn acquire(&self, endpoint: Endpoint) -> PermitFuture {
-        PermitFuture(self.acquire_inner(endpoint, None))
+        let (rx, _keep_alive) = self.acquire_inner(endpoint, None);
+        PermitFuture {
+            rx,
+            _keep_alive: Some(_keep_alive),
+        }
     }
 
     /// Await a single permit for this endpoint, but only if the predicate evaluates
@@ -350,15 +384,25 @@ impl RateLimiter {
     where
         P: FnOnce(Option<Bucket>) -> bool + Send + 'static,
     {
-        MaybePermitFuture(self.acquire_inner(endpoint, Some(Box::new(predicate))))
+        let (rx, _keep_alive) = self.acquire_inner(endpoint, Some(Box::new(predicate)));
+        MaybePermitFuture {
+            rx,
+            _keep_alive: Some(_keep_alive),
+        }
     }
 
     /// Requests a permit for this endpoint.
+    ///
+    /// The returned sender clone keeps the actor alive until the caller's
+    /// future resolves (transferring it to the permit) or is dropped.
     fn acquire_inner(
         &self,
         endpoint: Endpoint,
         predicate: Option<Predicate>,
-    ) -> oneshot::Receiver<oneshot::Sender<Option<RateLimitHeaders>>> {
+    ) -> (
+        oneshot::Receiver<oneshot::Sender<Option<RateLimitHeaders>>>,
+        ActorSender,
+    ) {
         let (notifier, rx) = oneshot::channel();
         let message = actor::Message { endpoint, notifier };
 
@@ -366,7 +410,7 @@ impl RateLimiter {
             actor_panic();
         }
 
-        rx
+        (rx, self.tx.clone())
     }
 
     /// Retrieve the [`Bucket`] for this endpoint.

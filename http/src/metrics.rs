@@ -18,11 +18,6 @@ use std::time::Duration;
 
 pub type RouteLabel = Arc<str>;
 
-pub(crate) fn empty_route() -> &'static RouteLabel {
-    static EMPTY: LazyLock<RouteLabel> = LazyLock::new(|| Arc::from(""));
-    &EMPTY
-}
-
 /// Prometheus labels for the six counter slots. Index 5 collects every
 /// method we do not chart (405s), hence "OTHER".
 const METHOD_NAMES: [&str; 6] = ["GET", "POST", "PUT", "PATCH", "DELETE", "OTHER"];
@@ -307,15 +302,16 @@ impl Registry {
         }
     }
 
-    fn resolve(&self, route: &RouteLabel) -> Arc<RouteCounters> {
+    fn resolve(&self, route: &str) -> Arc<RouteCounters> {
         if let Some(entry) = self.routes.get(route) {
             return Arc::clone(entry.value());
         }
+        let owned: RouteLabel = Arc::from(route);
         use dashmap::mapref::entry::Entry;
-        match self.routes.entry(Arc::clone(route)) {
+        match self.routes.entry(Arc::clone(&owned)) {
             Entry::Occupied(e) => Arc::clone(e.get()),
             Entry::Vacant(e) => {
-                let counters = Arc::new(RouteCounters::new(Arc::clone(route)));
+                let counters = Arc::new(RouteCounters::new(Arc::clone(&owned)));
                 e.insert(Arc::clone(&counters));
                 counters
             }
@@ -354,7 +350,7 @@ impl Metrics {
 
     /// Resolve the route to its counter block once per request, so every
     /// metric call indexes directly without another hash lookup.
-    pub fn resolve(&self, route: &RouteLabel) -> Option<Arc<RouteCounters>> {
+    pub fn resolve(&self, route: &str) -> Option<Arc<RouteCounters>> {
         if !self.enabled {
             return None;
         }

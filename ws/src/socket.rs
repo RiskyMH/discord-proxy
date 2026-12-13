@@ -660,8 +660,7 @@ async fn process_command(
                 });
             };
             let (action, action_args) = split_token(rest).unwrap_or(("", ""));
-            let (response, mutated) =
-                handle_watched(&bot.config, bot.bot_id, kind, action, action_args);
+            let (response, mutated) = handle_watched(&bot.config, kind, action, action_args);
             if mutated {
                 // Per-kind RESET clears memory only; rewrite the shared file
                 // now so surviving kinds are not lost to an unclean exit.
@@ -918,7 +917,6 @@ async fn handle_del_bot(
 /// Returns `(response, mutated)`; the caller flags watched filters dirty on mutation.
 fn handle_watched(
     config: &WsConfig,
-    _bot_id: u64,
     kind: FilterKind,
     action: &str,
     args: &str,
@@ -959,11 +957,7 @@ fn handle_watched(
             (OK_REPLY.into(), true)
         }
         "RESET" => {
-            if kind == FilterKind::MessageChannels {
-                config.reset_message_channels();
-            } else {
-                config.reset_watched_for(kind);
-            }
+            config.reset_watched_for(kind);
             (OK_REPLY.into(), true)
         }
         _ => (
@@ -1411,7 +1405,7 @@ mod tests {
         // --- SET then DEL ---
         let cfg = WsConfig::new();
         assert_eq!(
-            handle_watched(&cfg, 0, FilterKind::MessageChannels, "SET", "456 789,101"),
+            handle_watched(&cfg, FilterKind::MessageChannels, "SET", "456 789,101"),
             ("OK".into(), true)
         );
         assert!(
@@ -1420,7 +1414,7 @@ mod tests {
                 .is_some_and(|v| v.contains(&789))
         );
         assert_eq!(
-            handle_watched(&cfg, 0, FilterKind::MessageChannels, "DEL", "456"),
+            handle_watched(&cfg, FilterKind::MessageChannels, "DEL", "456"),
             ("OK".into(), true)
         );
         assert!(
@@ -1431,13 +1425,7 @@ mod tests {
         // --- SET tolerates spaces around individual channel IDs ---
         let cfg = WsConfig::new();
         assert_eq!(
-            handle_watched(
-                &cfg,
-                0,
-                FilterKind::MessageChannels,
-                "SET",
-                "456   789 , 101"
-            ),
+            handle_watched(&cfg, FilterKind::MessageChannels, "SET", "456   789 , 101"),
             ("OK".into(), true)
         );
         assert_eq!(
@@ -1449,7 +1437,7 @@ mod tests {
         // --- a lone 0 is the block-all sentinel for a guild ---
         let cfg = WsConfig::new();
         assert_eq!(
-            handle_watched(&cfg, 0, FilterKind::MessageChannels, "SET", "456 0"),
+            handle_watched(&cfg, FilterKind::MessageChannels, "SET", "456 0"),
             ("OK".into(), true)
         );
         assert_eq!(
@@ -1461,7 +1449,7 @@ mod tests {
         // --- CHANNELS kind drives the separate parent_id channel filter ---
         let cfg = WsConfig::new();
         assert_eq!(
-            handle_watched(&cfg, 0, FilterKind::Channels, "SET", "777 888,999"),
+            handle_watched(&cfg, FilterKind::Channels, "SET", "777 888,999"),
             ("OK".into(), true)
         );
         let snapshot = cfg.watched_snapshot_for(FilterKind::Channels);
@@ -1478,15 +1466,15 @@ mod tests {
         // --- RESET clears every guild ---
         let cfg = WsConfig::new();
         assert_eq!(
-            handle_watched(&cfg, 0, FilterKind::MessageChannels, "SET", "456 789,101"),
+            handle_watched(&cfg, FilterKind::MessageChannels, "SET", "456 789,101"),
             ("OK".into(), true)
         );
         assert_eq!(
-            handle_watched(&cfg, 0, FilterKind::MessageChannels, "SET", "999 0"),
+            handle_watched(&cfg, FilterKind::MessageChannels, "SET", "999 0"),
             ("OK".into(), true)
         );
         assert_eq!(
-            handle_watched(&cfg, 0, FilterKind::MessageChannels, "RESET", ""),
+            handle_watched(&cfg, FilterKind::MessageChannels, "RESET", ""),
             ("OK".into(), true)
         );
         assert!(
@@ -1497,12 +1485,12 @@ mod tests {
         // --- usage errors + unknown action ---
         let cfg = WsConfig::new();
         assert!(
-            handle_watched(&cfg, 0, FilterKind::MessageChannels, "SET", "456")
+            handle_watched(&cfg, FilterKind::MessageChannels, "SET", "456")
                 .0
                 .starts_with("ERR")
         );
         assert!(
-            handle_watched(&cfg, 0, FilterKind::MessageChannels, "BOGUS", "")
+            handle_watched(&cfg, FilterKind::MessageChannels, "BOGUS", "")
                 .0
                 .starts_with("ERR")
         );

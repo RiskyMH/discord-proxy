@@ -133,8 +133,8 @@ impl PriorityQueue {
     /// byte cap (callers use this to keep the `dispatched` metric accurate).
     pub fn push(&self, event: String, priority: Priority) -> bool {
         let len = event.len();
-        let mut inner = self.inner.lock();
         let limit = self.effective_limit();
+        let mut inner = self.inner.lock();
 
         // An event larger than the whole cap can never fit — drop it without
         // disturbing the queue.

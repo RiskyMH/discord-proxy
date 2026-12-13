@@ -243,6 +243,13 @@ impl RatelimiterMap {
         let Some(cap) = self.cap else {
             return;
         };
+        // Under capacity there is nothing to evict, so skip the scan.
+        // Expired entries are ignored by `find_live` and removed by the
+        // sweeper.
+        if guard.len() <= cap {
+            return;
+        }
+
         // One clock read for every expiry check in this pass.
         let now = Instant::now();
 

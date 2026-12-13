@@ -50,7 +50,7 @@ use tokio_util::task::TaskTracker;
 use twilight_http_ratelimiting::{Endpoint, Method, Permit, RateLimitHeaders};
 use url::Url;
 
-use crate::metrics::{self, Metrics, Scope, empty_route};
+use crate::metrics::{self, Metrics, Scope};
 use crate::ratelimiter_map::{RatelimiterMap, TokenState};
 use crate::route::{endpoint_path, normalize_route_into};
 
@@ -95,9 +95,9 @@ pub trait Accept {
 impl Accept for tokio::net::TcpListener {
     type Stream = tokio::net::TcpStream;
     async fn accept(&self) -> std::io::Result<Self::Stream> {
-        tokio::net::TcpListener::accept(self)
-            .await
-            .map(|(stream, _)| stream)
+        let (stream, _) = tokio::net::TcpListener::accept(self).await?;
+        _ = stream.set_nodelay(true);
+        Ok(stream)
     }
 }
 
@@ -240,7 +240,11 @@ async fn handle_connection<S>(
     let io = hyper_util::rt::TokioIo::new(stream);
 
     let mut builder = hyper_util::server::conn::auto::Builder::new(TokioExecutor::new());
-    builder.http2().max_concurrent_streams(1024);
+    builder
+        .http2()
+        .max_concurrent_streams(1024)
+        .initial_stream_window_size(4 * 1024 * 1024)
+        .initial_connection_window_size(16 * 1024 * 1024);
     let _ = builder.serve_connection(io, service_fn).await;
 }
 
@@ -381,16 +385,16 @@ pub fn build_client(request_timeout: Duration, disable_http2: bool) -> UpstreamC
 /// The body streams through unbuffered; memory stays bounded by backpressure.
 fn build_upstream_request(
     method: &HttpMethod,
-    url: &Url,
+    uri: http::Uri,
     token: Option<&http::HeaderValue>,
     headers: &http::HeaderMap,
     body: Incoming,
 ) -> Result<Request<Incoming>, http::Error> {
     let mut req = Request::new(body);
     *req.method_mut() = method.clone();
-    // A `Url` is an absolute URI. Parsing it gives the legacy client the
-    // authority it needs to derive the pool key and inject `Host`.
-    *req.uri_mut() = url.as_str().parse()?;
+    // The absolute URI gives the legacy client the authority it needs to
+    // derive the pool key and inject `Host`.
+    *req.uri_mut() = uri;
     // Reserve the known upper bound to avoid repeated reallocation.
     let header_count = headers.len() + usize::from(token.is_some());
     req.headers_mut().reserve(header_count + 1);
@@ -437,20 +441,19 @@ async fn handle_request(
 
     let path = parts.uri.path();
     let route = endpoint_path(path);
-    // The route label is an Arc only when metrics are enabled. Fill the
-    // thread-local scratch and copy it into the Arc so the buffer can be
-    // reused by the next request on this worker.
-    let owned_route = metrics.enabled().then(|| {
-        ROUTE_SCRATCH.with(|scratch| {
-            let mut scratch = scratch.borrow_mut();
-            scratch.clear();
-            normalize_route_into(&mut scratch, route);
-            Arc::from(&**scratch)
+    // Resolve the normalised route through the thread-local scratch
+    // borrowed, so the common already-registered case allocates nothing.
+    let route_counters = metrics
+        .enabled()
+        .then(|| {
+            ROUTE_SCRATCH.with(|scratch| {
+                let mut scratch = scratch.borrow_mut();
+                scratch.clear();
+                normalize_route_into(&mut scratch, route);
+                metrics.resolve(&scratch)
+            })
         })
-    });
-    let metric_route: &metrics::RouteLabel = owned_route.as_ref().unwrap_or_else(|| empty_route());
-    // Resolve once to avoid repeated hash lookups.
-    let route_counters = metrics.resolve(metric_route);
+        .flatten();
 
     let tw_method = match parts.method {
         HttpMethod::DELETE => Method::Delete,
@@ -479,7 +482,6 @@ async fn handle_request(
     let _duration = RequestDurationGuard::new(metrics, &parts.method, route_counters.as_deref());
 
     let query = parts.uri.query();
-    let url = build_url(&discord_url, path, query);
     if let Some(c) = route_counters.as_deref() {
         metrics.incoming_request(&parts.method, c);
     }
@@ -543,17 +545,21 @@ async fn handle_request(
     metrics.upstream_in_flight_inc();
     let _upstream_guard = UpstreamInFlightGuard { metrics };
     // All failure modes take the same 502 path.
-    let send_result: Result<Response<Incoming>, BoxError> =
-        match build_upstream_request(&parts.method, &url, token.as_ref(), &headers, body) {
-            Ok(req) => {
-                match tokio::time::timeout(client.request_timeout, client.inner.request(req)).await
-                {
-                    Ok(result) => result.map_err(|e| Box::new(e) as BoxError),
-                    Err(e) => Err(Box::new(e) as BoxError),
-                }
+    let request = build_uri(&discord_url, path, query)
+        .map_err(|e| Box::new(e) as BoxError)
+        .and_then(|uri| {
+            build_upstream_request(&parts.method, uri, token.as_ref(), &headers, body)
+                .map_err(|e| Box::new(e) as BoxError)
+        });
+    let send_result = match request {
+        Ok(req) => {
+            match tokio::time::timeout(client.request_timeout, client.inner.request(req)).await {
+                Ok(result) => result.map_err(|e| Box::new(e) as BoxError),
+                Err(e) => Err(Box::new(e) as BoxError),
             }
-            Err(e) => Err(Box::new(e) as BoxError),
-        };
+        }
+        Err(e) => Err(e),
+    };
 
     match send_result {
         Ok(resp) => {
@@ -689,28 +695,38 @@ fn parse_duration_secs(value: Option<&http::HeaderValue>) -> Option<Duration> {
 // HTTP correctness
 // ---------------------------------------------------------------------------
 
-fn build_url(base: &Url, path: &str, query: Option<&str>) -> Url {
-    let mut url = base.clone();
-
-    // The client sends the full upstream path; the base adds only a mount prefix.
+/// Upstream `Uri` from the base's scheme/authority plus the inbound path
+/// (base adds only origin and an optional mount prefix; inbound parts are
+/// already-validated `Uri` parts, copied verbatim, `%XX` included).
+fn build_uri(base: &Url, path: &str, query: Option<&str>) -> Result<http::Uri, http::Error> {
     let trimmed = path.trim_start_matches('/');
-
-    // `set_path` preserves `%XX`; `path_segments_mut` would double-encode.
-    // Root bases with a single leading slash need no allocation at all: the
-    // incoming path is already the full upstream path.
-    let full_path = if base.path() == "/" && path.len() == trimmed.len() + 1 {
+    let mount = base.path().trim_end_matches('/');
+    let composed: Cow<'_, str> = if mount.is_empty() && path.len() == trimmed.len() + 1 {
         Cow::Borrowed(path)
     } else {
-        let mut s = String::with_capacity(base.path().len() + trimmed.len() + 1);
-        s.push_str(base.path().trim_end_matches('/'));
+        let mut s = String::with_capacity(mount.len() + trimmed.len() + 1);
+        s.push_str(mount);
         s.push('/');
         s.push_str(trimmed);
         Cow::Owned(s)
     };
-    url.set_path(&full_path);
+    let path_and_query: Cow<'_, str> = match query {
+        None => composed,
+        Some(q) => Cow::Owned(match composed {
+            Cow::Borrowed(b) => format!("{b}?{q}"),
+            Cow::Owned(mut s) => {
+                s.push('?');
+                s.push_str(q);
+                s
+            }
+        }),
+    };
 
-    url.set_query(query);
-    url
+    http::Uri::builder()
+        .scheme(base.scheme())
+        .authority(base.authority())
+        .path_and_query(path_and_query.as_ref())
+        .build()
 }
 
 /// Request headers that must not be forwarded upstream: hop-by-hop headers,
@@ -961,7 +977,7 @@ mod tests {
     use super::serve_metrics;
     use super::{
         MAX_DURATION_SECS, Metrics, RatelimiterMap, RequestDurationGuard, Scope, build_client,
-        build_url, connection_tokens, header, is_hop_by_hop_request, is_hop_by_hop_response,
+        build_uri, connection_tokens, header, is_hop_by_hop_request, is_hop_by_hop_response,
         parse_duration_secs, parse_rate_limit_response, serve, should_forward,
         wants_reject_on_ratelimit,
     };
@@ -994,7 +1010,7 @@ mod tests {
     }
 
     #[test]
-    fn build_url_merges_base_mount_and_upstream_path() {
+    fn build_uri_merges_base_mount_and_upstream_path() {
         // The client sends the full upstream path; the base contributes
         // only origin and optional mount prefix.
         let cases: &[(&str, &str, Option<&str>, &str)] = &[
@@ -1036,10 +1052,24 @@ mod tests {
                 Some("a=1"),
                 "https://discord.com/api/v10/channels/1/messages/2/reactions/%F0%9F%98%80/@me?a=1",
             ),
+            // Userinfo in the base authority is preserved by `http::Uri`.
+            (
+                "https://user:pass@discord.com",
+                "/api/v10/foo",
+                None,
+                "https://user:pass@discord.com/api/v10/foo",
+            ),
+            // A fragment on the base is dropped, never sent upstream.
+            (
+                "https://discord.com/#frag",
+                "/api/v10/foo",
+                None,
+                "https://discord.com/api/v10/foo",
+            ),
         ];
         for &(base, path, query, expected) in cases {
             let base = Url::parse(base).unwrap();
-            assert_eq!(build_url(&base, path, query).as_str(), expected);
+            assert_eq!(build_uri(&base, path, query).unwrap().to_string(), expected);
         }
     }
 
